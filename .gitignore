@@ -1,0 +1,10 @@
+# Build outputs (publish binaries via GitHub Releases, never commit .exe to Git)
+dist/
+*.exe
+*.syso
+*.test
+*.out
+/memscope
+/tmp/
+.DS_Store
+memscope-ai-config.json

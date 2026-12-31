@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MemScope 内存透视镜 — Windows 深度内存分析与进程清理工具</title>
+  <meta name="description" content="Windows 深度内存全景透视、内核驱动池排查、进程安全性评估与防复活彻底清理工具">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%232563eb'/%3E%3Crect x='6' y='7' width='16' height='14' rx='3' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M9.5 14H12L13.5 10.5L15.5 17.5L17 14H18.5' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+  <script>window.__MEMSCOPE_TOKEN__ = "{{MEMSCOPE_TOKEN}}";</script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Navigation Rail -->
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="2" y="2" width="24" height="24" rx="7" fill="currentColor" fill-opacity="0.12"/>
+            <rect x="6" y="7" width="16" height="14" rx="3" stroke="currentColor" stroke-width="2"/>
+            <path d="M9.5 14H12L13.5 10.5L15.5 17.5L17 14H18.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M10 4.5V7M14 4.5V7M18 4.5V7M10 21V23.5M14 21V23.5M18 21V23.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">MemScope</div>
+          <div class="brand-sub">Windows 内存透视镜</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-tab="overview" id="nav-overview">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><rect x="2.5" y="3" width="15" height="5" rx="1.5" stroke="currentColor" stroke-width="1.6"/><rect x="2.5" y="10.5" width="9" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.6"/><rect x="13.5" y="10.5" width="4" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span>全景分析与进程</span>
+        </button>
+        <button class="nav-item" data-tab="pool" id="nav-pool">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M10 2.5L17 6.5V13.5L10 17.5L3 13.5V6.5L10 2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 10V17.5M10 10L17 6.5M10 10L3 6.5" stroke="currentColor" stroke-width="1.5"/></svg>
+          <span>内核驱动池排查</span>
+          <span class="nav-badge badge-warn hidden" id="nav-pool-badge">异常</span>
+        </button>
+        <button class="nav-item" data-tab="clean" id="nav-clean">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M11.5 2.5L4.5 11H10L8.5 17.5L15.5 9H10L11.5 2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          <span>底层内存释放</span>
+        </button>
+        <button class="nav-item" data-tab="startup" id="nav-startup">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M10 3V10L14 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span>开机自启与服务</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-divider"></div>
+
+      <div class="sidebar-tools">
+        <button class="sidebar-action-btn" id="btn-system-ai">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M10 2.5L11.9 7.6L17 9.5L11.9 11.4L10 16.5L8.1 11.4L3 9.5L8.1 7.6L10 2.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          <span>整机 AI 深度诊断</span>
+        </button>
+        <button class="sidebar-action-btn" id="btn-ai-settings">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="2.8" stroke="currentColor" stroke-width="1.5"/><path d="M10 2.5V4.5M10 15.5V17.5M2.5 10H4.5M15.5 10H17.5M4.7 4.7L6.1 6.1M13.9 13.9L15.3 15.3M15.3 4.7L13.9 6.1M6.1 13.9L4.7 15.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <span>AI 模型设置</span>
+          <span class="ai-dot" id="ai-status-dot" title="未配置 API Key"></span>
+        </button>
+        <button class="sidebar-action-btn" id="btn-copy-prompt">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><rect x="7" y="7" width="9.5" height="9.5" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M13 7V5C13 3.9 12.1 3 11 3H5C3.9 3 3 3.9 3 5V11C3 12.1 3.9 13 5 13H7" stroke="currentColor" stroke-width="1.5"/></svg>
+          <span>复制离线诊断报告</span>
+        </button>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="self-meta">
+          <div class="meta-row">
+            <span>权限状态</span>
+            <span class="pill-mini" id="badge-admin">检测中</span>
+          </div>
+          <div class="meta-row">
+            <span>工具自身占用</span>
+            <span class="mono" id="self-mem-label">-- MB</span>
+          </div>
+        </div>
+        <div class="footer-btn-row">
+          <button class="btn-ghost-sm" id="btn-theme-toggle" title="切换浅色/深色主题">切换主题</button>
+          <button class="btn-ghost-sm danger-text" id="btn-exit-app" title="退出 MemScope 后台进程">退出工具</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 class="page-title" id="page-title">全景内存分析与进程评估</h1>
+          <div class="host-subtitle" id="host-subtitle">正在采集本机 Windows 内存快照...</div>
+        </div>
+        <div class="topbar-right">
+          <div class="refresh-control">
+            <label for="refresh-interval" class="sr-only">自动刷新频率</label>
+            <select id="refresh-interval" class="select-sm" title="自动刷新间隔">
+              <option value="0">手动刷新</option>
+              <option value="3000">每 3 秒刷新</option>
+              <option value="5000" selected>每 5 秒刷新</option>
+              <option value="10000">每 10 秒刷新</option>
+            </select>
+            <button class="btn btn-secondary btn-sm" id="btn-refresh">
+              <svg class="btn-icon" viewBox="0 0 16 16" fill="none"><path d="M13.5 8A5.5 5.5 0 1 1 11.8 4M13.5 2.5V5.5H10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              刷新
+            </button>
+          </div>
+          <button class="btn btn-primary btn-sm" id="btn-quick-clean">
+            <svg class="btn-icon" viewBox="0 0 16 16" fill="none"><path d="M9.5 1.8L3.5 8.8H8L6.5 14.2L12.5 7.2H8L9.5 1.8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+            一键释放内存
+          </button>
+        </div>
+      </header>
+
+      <!-- Demo Notice Banner (only visible in non-Windows / demo mode) -->
+      <div class="demo-banner hidden" id="demo-banner" role="status">
+        <span class="demo-tag">交互演示模式</span>
+        <span id="demo-banner-text"></span>
+      </div>
+
+      <!-- TAB 1: Overview & Processes -->
+      <section class="tab-panel active" id="tab-overview">
+        <!-- 4 KPI Strip -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">物理内存使用中</div>
+            <div class="kpi-value-row">
+              <span class="kpi-value mono" id="kpi-used">--</span>
+              <span class="kpi-pct mono" id="kpi-pct">--%</span>
+            </div>
+            <div class="kpi-sub" id="kpi-used-sub">可用 -- / 共 --</div>
+            <div class="mini-progress"><div class="mini-progress-fill" id="kpi-used-bar"></div></div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">任务管理器“看不见”的隐形占用</div>
+            <div class="kpi-value-row">
+              <span class="kpi-value mono" id="kpi-hidden">--</span>
+            </div>
+            <div class="kpi-sub" id="kpi-hidden-sub">进程私有工作集总和仅 --</div>
+          </div>
+
+          <div class="kpi-card" id="kpi-pool-card">
+            <div class="kpi-label">
+              内核非分页 / 分页缓冲池
+              <span class="pill-mini pill-warn hidden" id="kpi-pool-flag">偏高</span>
+            </div>
+            <div class="kpi-value-row">
+              <span class="kpi-value mono" id="kpi-pool">--</span>
+            </div>
+            <div class="kpi-sub" id="kpi-pool-sub">已压缩 -- · 已提交 --</div>
+          </div>
+
+          <div class="kpi-card kpi-card-action">
+            <div class="kpi-label">检测到可安全关闭后台</div>
+            <div class="kpi-value-row">
+              <span class="kpi-value mono text-safe" id="kpi-reclaim">--</span>
+              <span class="kpi-count" id="kpi-safe-count">0 个进程</span>
+            </div>
+            <div class="kpi-action-row">
+              <button class="btn btn-safe btn-xs" id="btn-clean-all-safe">一键清理安全可关进程</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Memory Composition X-Ray -->
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">内存全景构成透视 (Memory X-Ray)</h2>
+              <p class="panel-desc">还原 100% 物理内存去向，解释为何空载进程之和远小于系统显示占用率</p>
+            </div>
+            <div class="xray-meta mono" id="xray-summary-meta">已缓存 -- · 硬件保留 --</div>
+          </div>
+
+          <div class="xray-bar-wrap">
+            <div class="xray-bar" id="xray-bar" role="img" aria-label="物理内存构成比例条"></div>
+          </div>
+
+          <div class="xray-legend" id="xray-legend"></div>
+
+          <!-- Actionable Diagnostic Tips -->
+          <div class="tips-list" id="diagnostic-tips"></div>
+        </div>
+
+        <!-- Process & Software Group Explorer -->
+        <div class="panel-card">
+          <div class="proc-toolbar">
+            <div class="proc-toolbar-left">
+              <div class="segmented" role="tablist" aria-label="视图模式">
+                <button class="seg-btn active" id="mode-grouped" data-mode="grouped">按软件分组</button>
+                <button class="seg-btn" id="mode-flat" data-mode="flat">平铺单进程</button>
+              </div>
+
+              <div class="filter-pills" id="safety-filters">
+                <button class="filter-pill active" data-filter="all">全部 <span class="fcount" id="cnt-all">0</span></button>
+                <button class="filter-pill pill-safe" data-filter="safe">安全可关 <span class="fcount" id="cnt-safe">0</span></button>
+                <button class="filter-pill pill-optional" data-filter="optional">按需关闭 <span class="fcount" id="cnt-optional">0</span></button>
+                <button class="filter-pill pill-caution" data-filter="caution">谨慎关闭 <span class="fcount" id="cnt-caution">0</span></button>
+                <button class="filter-pill pill-critical" data-filter="critical">禁止关闭 <span class="fcount" id="cnt-critical">0</span></button>
+              </div>
+            </div>
+
+            <div class="proc-toolbar-right">
+              <div class="search-box">
+                <svg class="search-icon" viewBox="0 0 16 16" fill="none"><circle cx="7.2" cy="7.2" r="4.8" stroke="currentColor" stroke-width="1.5"/><path d="M11 11L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                <input type="search" id="proc-search" placeholder="搜索进程、中文名、PID 或服务..." autocomplete="off">
+              </div>
+              <select id="proc-sort" class="select-sm" aria-label="排序方式">
+                <option value="private">按私有工作集排序</option>
+                <option value="commit">按已提交内存排序</option>
+                <option value="workingSet">按总工作集排序</option>
+                <option value="cpu">按 CPU 占用排序</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Bulk selection action bar -->
+          <div class="bulk-bar hidden" id="bulk-bar">
+            <span id="bulk-info">已选 0 项</span>
+            <div class="bulk-actions">
+              <button class="btn btn-danger btn-xs" id="btn-kill-selected">彻底结束所选</button>
+              <button class="btn btn-secondary btn-xs" id="btn-clear-selection">取消选择</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table" id="process-table">
+              <thead>
+                <tr>
+                  <th class="col-check"><input type="checkbox" id="check-all" title="全选当前列表中的非核心进程"></th>
+                  <th class="col-name">软件 / 进程名称</th>
+                  <th class="col-safety">能不能关</th>
+                  <th class="col-desc">用途说明与关闭影响</th>
+                  <th class="col-mem num">私有工作集</th>
+                  <th class="col-commit num">已提交内存</th>
+                  <th class="col-act">操作</th>
+                </tr>
+              </thead>
+              <tbody id="process-tbody">
+                <tr><td colspan="7" class="empty-cell">正在扫描进程...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: Kernel Pool & Driver Diagnostics -->
+      <section class="tab-panel" id="tab-pool">
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">内核缓冲池 (Pool Tag) 与驱动占用排查</h2>
+              <p class="panel-desc">深入 Windows 内核池定位任务管理器进程列表中看不到的驱动级内存消耗与泄漏源</p>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="btn-reload-pool">重新扫描驱动池</button>
+          </div>
+
+          <div class="pool-summary-box" id="pool-summary-box">正在分析内核非分页池标签...</div>
+
+          <div class="pool-stats-row">
+            <div class="pool-stat">
+              <span class="pool-stat-label">非分页缓冲池合计</span>
+              <span class="pool-stat-val mono" id="pool-np-total">--</span>
+              <span class="pool-stat-hint">正常空载参考：200 ~ 350 MB（不可换出到硬盘）</span>
+            </div>
+            <div class="pool-stat">
+              <span class="pool-stat-label">分页缓冲池合计</span>
+              <span class="pool-stat-val mono" id="pool-p-total">--</span>
+              <span class="pool-stat-hint">正常空载参考：300 ~ 650 MB</span>
+            </div>
+            <div class="pool-stat">
+              <span class="pool-stat-label">已加载第三方 .sys 驱动</span>
+              <span class="pool-stat-val mono" id="pool-drv-count">--</span>
+              <span class="pool-stat-hint">自动对高占用未知标签扫描匹配第三方 .sys</span>
+            </div>
+          </div>
+
+          <h3 class="section-subtitle">高占用内核池标签 (Top Pool Tags)</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Tag</th>
+                  <th class="num">非分页池</th>
+                  <th class="num">分页池</th>
+                  <th>关联驱动 / 子系统</th>
+                  <th>类别</th>
+                  <th>诊断说明与建议</th>
+                </tr>
+              </thead>
+              <tbody id="pool-tags-tbody">
+                <tr><td colspan="6" class="empty-cell">点击「内核驱动池排查」加载数据</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="section-subtitle" style="margin-top:24px;">已加载的第三方内核驱动 (.sys)</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>驱动文件名</th>
+                  <th>开发商 / 签名方</th>
+                  <th>描述</th>
+                  <th>路径</th>
+                </tr>
+              </thead>
+              <tbody id="drivers-tbody">
+                <tr><td colspan="4" class="empty-cell">暂无数据</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: Deep NTAPI Memory Release -->
+      <section class="tab-panel" id="tab-clean">
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Windows 底层 NTAPI 内存释放</h2>
+              <p class="panel-desc">调用 NtSetSystemInformation 与 EmptyWorkingSet 在不关闭软件的前提下回收闲置页与系统缓存</p>
+            </div>
+            <div class="preset-btns">
+              <button class="btn btn-secondary btn-sm" id="preset-light">轻度无感释放</button>
+              <button class="btn btn-primary btn-sm" id="preset-deep">深度全面释放</button>
+            </div>
+          </div>
+
+          <div class="clean-options-grid">
+            <label class="clean-opt-card">
+              <input type="checkbox" id="opt-empty-ws" checked>
+              <div>
+                <div class="clean-opt-title">清理进程工作集 <span class="mono tag-api">EmptyWorkingSets</span></div>
+                <div class="clean-opt-desc">将所有后台进程长时间未访问的物理内存页修剪移出，立即降低“使用中”百分比（正在使用的软件切回时按需重新读入）。</div>
+              </div>
+            </label>
+
+            <label class="clean-opt-card">
+              <input type="checkbox" id="opt-flush-mod" checked>
+              <div>
+                <div class="clean-opt-title">刷新修改页列表 <span class="mono tag-api">FlushModifiedList</span></div>
+                <div class="clean-opt-desc">把待写入的脏页安全刷盘转为可回收状态，适合配合备用列表清理使用。</div>
+              </div>
+            </label>
+
+            <label class="clean-opt-card">
+              <input type="checkbox" id="opt-purge-standby" checked>
+              <div>
+                <div class="clean-opt-title">清理备用缓存列表 <span class="mono tag-api">PurgeStandbyList</span></div>
+                <div class="clean-opt-desc">立即清空 Windows “已缓存”备用页并归还为纯空闲内存（类似 Sysinternals RAMMap / Mem Reduct）。</div>
+              </div>
+            </label>
+
+            <label class="clean-opt-card">
+              <input type="checkbox" id="opt-combine" checked>
+              <div>
+                <div class="clean-opt-title">合并重复物理内存页 <span class="mono tag-api">CombinePhysicalPages</span></div>
+                <div class="clean-opt-desc">对多个 WebView2 / Electron / 浏览器进程中完全相同的只读内存页进行物理去重合并，完全无副作用。</div>
+              </div>
+            </label>
+
+            <label class="clean-opt-card">
+              <input type="checkbox" id="opt-file-cache">
+              <div>
+                <div class="clean-opt-title">清理系统文件缓存 <span class="mono tag-api">SetSystemFileCacheSize</span></div>
+                <div class="clean-opt-desc">重置内核文件系统缓存工作集，适合处理超大文件拷贝后缓存久占不放的场景。</div>
+              </div>
+            </label>
+          </div>
+
+          <div class="clean-submit-bar">
+            <div class="clean-honest-note">提示：底层释放可以立竿见影降低工作集与备用缓存占用，但无法清理驱动级非分页池泄漏；长期减负请配合关闭驻留后台软件与开机自启。</div>
+            <button class="btn btn-primary" id="btn-run-clean">立即执行选中的释放项</button>
+          </div>
+
+          <div class="clean-result-box hidden" id="clean-result-box"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: Startup & Auto-Start Services -->
+      <section class="tab-panel" id="tab-startup">
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">开机自启项与第三方常驻服务</h2>
+              <p class="panel-desc">从源头治理“开机啥也没干就占 45%”——禁用操作采用 Windows 官方 StartupApproved 与服务手动模式，100% 可随时恢复</p>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="btn-reload-startup">重新扫描自启项</button>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>自启名称 / 关联进程</th>
+                  <th>位置类型</th>
+                  <th>安全建议</th>
+                  <th>当前状态</th>
+                  <th class="num">当前占内存</th>
+                  <th>开机自启开关</th>
+                </tr>
+              </thead>
+              <tbody id="startup-tbody">
+                <tr><td colspan="6" class="empty-cell">点击「开机自启与服务」扫描</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Slide-over Process / Group Detail Drawer -->
+  <div class="drawer-backdrop hidden" id="drawer-backdrop"></div>
+  <aside class="detail-drawer hidden" id="detail-drawer" aria-label="进程详细信息">
+    <div class="drawer-header">
+      <div>
+        <h2 class="drawer-title" id="drawer-title">进程详情</h2>
+        <div class="drawer-sub mono" id="drawer-sub"></div>
+      </div>
+      <button class="icon-close" id="btn-close-drawer" aria-label="关闭详情">&times;</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <!-- Anti-Respawn Kill Confirmation Modal -->
+  <div class="modal-backdrop hidden" id="kill-modal-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="kill-modal-title">
+      <div class="modal-header">
+        <h3 id="kill-modal-title">彻底结束进程（防复活模式）</h3>
+        <button class="icon-close" id="btn-close-kill-modal">&times;</button>
+      </div>
+      <div class="modal-body" id="kill-modal-body"></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="btn-cancel-kill">取消</button>
+        <button class="btn btn-danger" id="btn-confirm-kill">确认彻底结束</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Config Modal -->
+  <div class="modal-backdrop hidden" id="ai-modal-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title">
+      <div class="modal-header">
+        <h3 id="ai-modal-title">AI 深度进程分析设置（可选）</h3>
+        <button class="icon-close" id="btn-close-ai-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-hint">软件内置离线安全知识库已覆盖 120+ 常见系统与国内软件。配置自己的 API Key 后，可对冷门/未知进程或整机内存进行实时 AI 深度诊断。密钥仅保存在本机 <code>%APPDATA%\MemScope\config.json</code>。</p>
+        <div class="preset-chips">
+          <button type="button" class="chip-btn" data-ai-preset="deepseek">DeepSeek</button>
+          <button type="button" class="chip-btn" data-ai-preset="openai">OpenAI</button>
+          <button type="button" class="chip-btn" data-ai-preset="siliconflow">硅基流动</button>
+          <button type="button" class="chip-btn" data-ai-preset="gemini">Google Gemini</button>
+          <button type="button" class="chip-btn" data-ai-preset="ollama">Ollama 本地模型</button>
+        </div>
+        <div class="form-group">
+          <label for="ai-provider">接口协议</label>
+          <select id="ai-provider" class="input-field">
+            <option value="openai">OpenAI 兼容接口 (/v1/chat/completions)</option>
+            <option value="gemini">Google Gemini 原生接口</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="ai-baseurl">API Base URL</label>
+          <input type="url" id="ai-baseurl" class="input-field mono" placeholder="https://api.deepseek.com/v1">
+        </div>
+        <div class="form-group">
+          <label for="ai-model">模型名称 (Model)</label>
+          <input type="text" id="ai-model" class="input-field mono" placeholder="deepseek-chat">
+        </div>
+        <div class="form-group">
+          <label for="ai-key">API Key <span class="label-hint" id="ai-key-status"></span></label>
+          <input type="password" id="ai-key" class="input-field mono" placeholder="输入新的 API Key（留空则保持原有密钥）">
+        </div>
+        <div id="ai-test-result" class="hidden" style="margin-top:8px;font-size:12.5px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="btn-clear-ai-key">清除密钥</button>
+        <button class="btn btn-secondary" id="btn-test-ai">测试连接</button>
+        <div style="flex:1"></div>
+        <button class="btn btn-secondary" id="btn-cancel-ai">取消</button>
+        <button class="btn btn-primary" id="btn-save-ai">保存配置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- System AI Report Modal -->
+  <div class="modal-backdrop hidden" id="report-modal-backdrop">
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
+      <div class="modal-header">
+        <h3 id="report-modal-title">整机空载内存 AI 深度诊断</h3>
+        <button class="icon-close" id="btn-close-report-modal">&times;</button>
+      </div>
+      <div class="modal-body" id="report-modal-body"></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="btn-copy-report-text">复制诊断内容</button>
+        <button class="btn btn-primary" id="btn-ok-report">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
